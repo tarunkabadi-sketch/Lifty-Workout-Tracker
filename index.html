@@ -405,6 +405,8 @@ function saveEdit(){
   const w=S.workouts.find(x=>x.id===ED.id);
   if(ED.entries.some(e=>e.sets.some(s=>!(+s.r>0)))){toast('Every set needs reps');return}
   if(!ED.entries.length){toast('Keep at least one exercise');return}
+  const bare=ED.entries.find(e=>isBar(e.ex)&&e.sets.some(s=>!(+s.w>0)));
+  if(bare){toast(`Enter the weight for ${bare.ex}`);return}
   if(ED.day>ymd(Date.now())){toast('Pick today or an earlier date');return}
   if(w){
     const old={entries:w.entries,name:w.name,date:w.date};
@@ -505,15 +507,18 @@ function planImport(text){
   if(rows.length<2)return {err:'That file looks empty'};
   const h=rows[0].map(x=>x.trim().toLowerCase()),ix=n=>h.indexOf(n);
   const iD=ix('date'),iW=ix('workout'),iE=ix('exercise'),iS=ix('set'),iK=ix('weight_kg'),iR=ix('reps'),iI=ix('workout_id');
+  if(h.length===1&&h[0].includes(';'))return {err:'That file uses semicolons. Save it again with commas.'};
   if(iD<0||iE<0||iK<0||iR<0)return {err:'That isn’t a CSV exported from Lifty'};
   const groups=[],open=new Map(),body=[];let bad=0,badDate='';
   rows.slice(1).forEach(r=>{
     const ds=(r[iD]||'').trim(),m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(ds),ex=(r[iE]||'').trim(),w=parseFloat(r[iK]);
-    if(!m&&ds)badDate=ds;
-    if(!m||!ex||!(w>=0)){bad++;return}
+    const real=m&&ymd(new Date(+m[1],+m[2]-1,+m[3]))===ds;
+    if(!real&&ds)badDate=ds;
+    if(!real||!ex||!(w>=0)){bad++;return}
     if(ex==='[Body weight]'){if(w>0)body.push({d:new Date(+m[1],+m[2]-1,+m[3]).getTime(),w});return}
     const n=parseFloat(r[iR]);if(!(n>0)){bad++;return}
-    const nm=(iW>=0&&(r[iW]||'').trim())||'Workout',wid=iI>=0?num(r[iI],0):0,key=wid?'#'+wid:ds+'|'+nm,o=iS>=0?(parseFloat(r[iS])||0):0;
+    const nm=(iW>=0&&(r[iW]||'').trim())||'Workout',// Spreadsheets can round the ID to 1.79742E+12, which would merge every workout, so ignore those.
+      wid=iI>=0&&/^\d+$/.test((r[iI]||'').trim())?+r[iI]:0,key=wid?'#'+wid:ds+'|'+nm,o=iS>=0?(parseFloat(r[iS])||0):0;
     let g=open.get(key);
     // Files without IDs: the same set number twice means a second workout that day.
     if(!g||(!wid&&o&&g.ex.has(ex)&&g.ex.get(ex).some(s=>s.o===o))){g={m,id:wid,name:nm,ex:new Map()};open.set(key,g);groups.push(g)}
@@ -715,7 +720,7 @@ function hay(w){
 const hayOf=new WeakMap();
 function histList(){
   const words=hq.toLowerCase().split(/\s+/).filter(Boolean);
-  const items=words.length?S.workouts.filter(w=>{let e=hayOf.get(w);if(!e||e.n!==w.name||e.e!==w.entries||e.d!==w.date){e={n:w.name,e:w.entries,d:w.date,h:hay(w)};hayOf.set(w,e)}return words.every(t=>/^\d+$/.test(t)?new RegExp('(^|\\D)'+t+'(\\D|$)').test(e.h):e.h.includes(t))}):S.workouts;
+  const items=words.length?S.workouts.filter(w=>{let e=hayOf.get(w);if(!e||e.n!==w.name||e.e!==w.entries||e.d!==w.date){e={n:w.name,e:w.entries,d:w.date,h:hay(w)};hayOf.set(w,e)}return words.every(t=>/^\d+$/.test(t)?new RegExp('(^|[^\\d/-])'+(+t)+'([^\\d/-]|$)').test(e.h):e.h.includes(t))}):S.workouts;
   if(!items.length)return '<p class="mut">No workouts match. Try a date like “12 oct”, a name like “push” or an exercise like “bench”.</p>';
   return (words.length?`<div class="row"><span class="mut">${plural(items.length,'workout')}</span><button class="lnk" onclick="hq='';render()">Show all</button></div>`:'')+items.slice(0,shown).map(w=>{const v=volOf(w);return `<details${items.length===1?' open':''}><summary><span><b>${esc(w.name)}</b><span class="mut">${day(w.date,{weekday:'short',day:'numeric',month:'short',year:'numeric'})}${v?`, ${big(v)} ${U()}`:''}</span></span>${ic('r')}</summary>${w.entries.map(e=>`<div class="plain" style="display:block"><div>${esc(e.ex)}</div><div class="mut" style="text-align:left">${e.sets.map(setText).join(', ')}</div></div>`).join('')}<div class="acts"><button class="lnk" onclick="editW(${w.id})">Edit</button><button class="lnk" onclick="saveTpl(${w.id})">Save as template</button><button class="lnk danger" onclick="delW(${w.id})">Delete</button></div></details>`}).join('')+(items.length>shown?'<button class="quiet gap" onclick="shown+=30;$(\'#hl\').innerHTML=histList()">Show older workouts</button>':'');
 }
@@ -792,7 +797,10 @@ function logW(){
   const v=parse($('#bw').value);if(!(v>0&&v<(U()==='lb'?1100:500))){toast('Enter your weight in '+U());return}
   const d=new Date();d.setHours(0,0,0,0);const t=d.getTime(),L=B().log,i=L.findIndex(x=>x.d===t);
   if(i>=0)L[i].w=fromD(v);else L.push({d:t,w:fromD(v)});
-  L.sort((a,b)=>a.d-b.d);const ok=save();render();if(ok)toast('Weight logged');
+  L.sort((a,b)=>a.d-b.d);
+  // A target set before the first weigh-in couldn't be checked against the goal until now.
+  const b=S.body,off=L.length===1&&b.target&&wrongWay(b.target,L[0].w);if(off)b.target=null;
+  const ok=save();render();if(ok)toast(off?`Weight logged. Your target was cleared, so pick one ${b.goal==='lose'?'below':'above'} ${ef(L[0].w)} ${U()}`:'Weight logged');
 }
 function delBW(t){destructive('Weigh-in deleted',()=>{const L=S.body.log,x=L.find(x=>x.d===t);S.body.log=L.filter(y=>y!==x);return()=>{if(S.body.log.some(y=>y.d===t))return;S.body.log.push(x);S.body.log.sort((a,b)=>a.d-b.d)}})}
 function slope(L){
