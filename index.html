@@ -14,7 +14,8 @@
 <link rel="manifest" href="manifest.json">
 <link rel="preload" href="archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="icon" type="image/png" href="icon-180.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
 <title>Lifty - the workout partner</title>
 <style>
 @font-face{font-family:Archivo;src:url(archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
@@ -41,6 +42,7 @@ button:disabled{opacity:.4;cursor:default}
 .row>*{min-width:0}
 .stack{display:flex;flex-direction:column;gap:8px}
 .gap{margin-top:16px}
+.logo{display:block;height:40px;width:auto;align-self:flex-start}
 .btn,.quiet{display:flex;align-items:center;justify-content:center;width:100%;border:0;border-radius:10px;padding:8px 16px;text-align:center}
 .btn{min-height:64px;background:var(--chalk);color:var(--rubber);font-size:20px;line-height:1.15;font-weight:750;font-stretch:110%}
 .quiet{min-height:48px;background:var(--mat);font-weight:600}
@@ -76,7 +78,7 @@ label.f>span{display:block;margin-bottom:6px}
 .week i{display:block;height:var(--h);border-radius:6px;margin:0 auto 10px}
 .week .to i{border:2px dashed var(--steel);background:none}
 .week .to{color:var(--steel)}
-.full .week{--h:140px;margin-top:0}
+.full .week{--h:96px;margin-top:0}
 .steps{display:flex;flex-direction:column;gap:10px}
 .step{display:flex;align-items:center;gap:8px}
 .step>button{width:72px;height:76px;flex:none;border:0;border-radius:10px;background:var(--mat);font-size:32px;line-height:1}
@@ -94,7 +96,7 @@ label.f>span{display:block;margin-bottom:6px}
 .rest button{width:auto;min-height:64px}
 .foot{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;color:var(--steel)}
 .foot button{color:var(--chalk);flex:none}
-@media(max-height:740px){.full #app{padding-top:calc(env(safe-area-inset-top,0px) + 12px);gap:8px}.full h1{font-size:27px}.full .bar{height:84px}.full .bar i{height:80px}.full .bar .p5{height:56px}.full .bar .p2{height:44px}.full .bar .p1{height:36px}.full .bar .end{height:10px}.full .bar .stop{height:22px}.full .bar .shaft{height:6px}.full .step>button{height:58px}.full .step input{font-size:48px}.full .week{--h:96px}}
+@media(max-height:740px){.full #app{padding-top:calc(env(safe-area-inset-top,0px) + 12px);gap:8px}.full h1{font-size:27px}.full .bar{height:84px}.full .bar i{height:80px}.full .bar .p5{height:56px}.full .bar .p2{height:44px}.full .bar .p1{height:36px}.full .bar .end{height:10px}.full .bar .stop{height:22px}.full .bar .shaft{height:6px}.full .step>button{height:58px}.full .step input{font-size:48px}.full .week{--h:68px}.logo{height:30px}}
 @media(max-width:350px){.full .step input.long{font-size:34px}h1{font-size:29px}.step>button{width:58px}.step input{font-size:46px}.rest>div{font-size:32px}}
 .exr{padding:14px 0;border-top:1px solid var(--line)}
 .exr .go{flex:1;border:0;background:none;padding:0;text-align:left;min-height:48px}
@@ -588,7 +590,8 @@ function lift(ex){
 /* ---------- screens ---------- */
 function vStart(){
   const T=S.settings.target,cls=['p25','p20','p15','p10','p5','p2','p1'],W=[38,34,30,26,22,18,16];
-  return `<h1>How many days a week do you want to train?</h1>
+  return `<img class="logo" src="logo.svg" alt="Lifty">
+  <h1>How many days a week do you want to train?</h1>
   <div class="week" role="img" aria-label="${plural(T,'plate')} on the bar">${cls.slice(0,T).map((c,i)=>`<div><i class="${c}" style="width:${W[i]}px"></i></div>`).join('')}</div>
   <div class="seg">${[2,3,4,5,6].map(n=>`<button aria-label="${n} days a week" aria-pressed="${n===T}" onclick="S.settings.target=${n};render()">${n}</button>`).join('')}</div>
   <div class="stack"><h2 style="margin:0">Start from</h2>${PLANS.map((p,i)=>`<button class="quiet" style="display:block;text-align:left;min-height:62px;${i===plan?'box-shadow:inset 0 0 0 2px var(--chalk)':''}" aria-pressed="${i===plan}" onclick="plan=${i};render()"><b style="display:block;font-size:18px">${p.name}</b><span class="mut" style="font-weight:400">${p.text}</span></button>`).join('')}</div>
