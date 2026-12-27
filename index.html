@@ -591,14 +591,14 @@ function nextTpl(){
   const w=S.workouts.find(w=>T.some(t=>w.tid?t.id===w.tid:t.name===w.name));
   return T[(w?T.findIndex(t=>w.tid?t.id===w.tid:t.name===w.name)+1:0)%T.length];
 }
-function recentPRs(){
-  const best={},prs=[];
-  S.workouts.slice().reverse().forEach(w=>w.entries.forEach(e=>{
-    const m=Math.max(...e.sets.map(s=>e1rm(s.w,s.r)));if(!(m>0))return;
-    if(best[e.ex]!==undefined&&m>best[e.ex]+0.05)prs.push({ex:e.ex,v:m,d:w.date});
-    if(best[e.ex]===undefined||m>best[e.ex])best[e.ex]=m;
-  }));
-  return prs.slice(-3).reverse();
+// The best set of each lift and the day it was done, newest first.
+function records(){
+  const best={};
+  S.workouts.slice().reverse().forEach(w=>w.entries.forEach(e=>e.sets.forEach(s=>{
+    const b=best[e.ex],v=s.w>0?e1rm(s.w,s.r):0;
+    if(!b||v>b.v+.05||(!v&&!b.v&&s.r>b.s.r))best[e.ex]={ex:e.ex,s,v,d:w.date};
+  })));
+  return Object.values(best).sort((x,y)=>y.d-x.d);
 }
 // One point per workout: estimated one-rep max, or best reps for lifts done without weight.
 function lift(ex){
@@ -806,9 +806,9 @@ function chart(pts,label,target){
   <text x="${b>a?L:W/2}" y="${H-6}">${day(a,o)}</text>${b>a?`<text x="${W}" y="${H-6}" text-anchor="end">${day(b,o)}</text>`:''}
   <polyline fill="none" stroke="#f1f0ea" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${pts.map(p=>x(p.t).toFixed(1)+','+y(p.v).toFixed(1)).join(' ')}"/>${pts.length<40?pts.slice(0,-1).map(p=>`<circle cx="${x(p.t).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="2.5" fill="#f1f0ea"/>`).join(''):''}<circle cx="${x(l.t)}" cy="${y(l.v)}" r="6" fill="#f1f0ea"/></svg>`;
 }
-function bars(v,l){
+function bars(v,l,old){
   const W=350,H=170,n=v.length,g=W/n,b=30,mx=Math.max(...v,1),k=x=>x>=1000?(x/1000).toFixed(1)+'k':Math.round(x);
-  return `<svg class="ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="Weight lifted each week for the last ${n} weeks. This week ${big(v[n-1])} ${U()}">`+v.map((x,i)=>{
+  return `<svg class="ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="Weight lifted each week over ${n} weeks. ${old?'Last':'This'} week ${big(v[n-1])} ${U()}">`+v.map((x,i)=>{
     const h=(H-54)*x/mx,xx=g*i+(g-b)/2;
     return `<rect x="${xx}" y="${H-26-h}" width="${b}" height="${Math.max(h,x?2:0)}" rx="3" fill="${i===n-1?'#f1f0ea':'#6b7176'}"/><text x="${xx+b/2}" y="${H-8}" text-anchor="middle" style="font-size:12px">${l[i]}</text>${x?`<text class="v" x="${xx+b/2}" y="${H-32-h}" text-anchor="middle" style="font-size:13px">${k(toD(x))}</text>`:''}`;
   }).join('')+'</svg>';
@@ -816,7 +816,7 @@ function bars(v,l){
 function vProgress(){
   const n={};S.workouts.forEach(w=>w.entries.forEach(e=>n[e.ex]=(n[e.ex]||0)+1));
   const exs=Object.keys(n).sort((a,b)=>n[b]-n[a]||a.localeCompare(b));
-  if(!exs.length)return '<h1>Progress</h1><p class="mut">Finish a workout to see how your lifts are changing.</p>';
+  if(!exs.length)return '<h1>Progress</h1><p class="mut">Finish a workout, and your lift trends, records and weekly graph show up here.</p>';
   if(!exs.includes(progEx))progEx=exs[0];
   const f=lift(progEx),u=f.loaded?U():'reps',val=v=>f.loaded?ef(v):Math.round(v),amt=d=>f.loaded?`${ef(Math.abs(d))} ${u}`:plural(Math.abs(Math.round(d)),'rep');
   const flat=Math.abs(f.loaded?ef(f.diff):Math.round(f.diff))===0,since=day(f.pts[0].t,{month:'long',...(new Date(f.pts[0].t).getFullYear()!==new Date().getFullYear()?{year:'numeric'}:{})});
@@ -826,12 +826,15 @@ function vProgress(){
   ${f.pts.length>1?`<div style="margin-top:20px">${f.loaded?`Estimated one-rep max, ${U()}`:'Most reps in a set'}</div>${chart(f.pts.map(p=>({t:p.t,v:f.loaded?toD(p.v):p.v})),progEx+(f.loaded?' estimated one-rep max':' most reps'))}`:'<p class="mut">Do this lift once more to see a trend.</p>'}`;
   const others=exs.filter(x=>x!==progEx).slice(0,5).map(lift).filter(o=>o.pts.length);
   if(others.length)h+='<h2>Other lifts</h2>'+others.map(o=>{const d=o.loaded?ef(o.diff):Math.round(o.diff),v=o.pts[o.pts.length-1].v;return `<button class="li" data-n="${esc(o.ex)}" onclick="progEx=this.dataset.n;render();window.scrollTo(0,0)"><span class="nm">${eq(o.ex)}${esc(o.ex)}</span><span><b>${o.loaded?ef(v)+' '+U():plural(Math.round(v),'rep')}</b> <span class="mut">${o.pts.length<2?'':d>0?'up '+d:d<0?'down '+-d:'steady'}</span></span></button>`}).join('');
-  const prs=recentPRs();
-  if(prs.length)h+='<h2>Latest records</h2>'+prs.map(p=>`<div class="plain"><span>${esc(p.ex)}</span><span class="mut">${ef(p.v)} ${U()}, ${day(p.d)}</span></div>`).join('');
-  const ws=weekStart(Date.now()),starts=Array.from({length:8},(_,i)=>addDays(ws,(i-7)*7)),vols=starts.map(()=>0);let sofar=0;
-  const cut=addDays(Date.now(),-7);
-  S.workouts.forEach(w=>{const k=weekStart(w.date),i=starts.indexOf(k),v=volOf(w);if(i>=0)vols[i]+=v;if(i===6&&w.date<=cut)sofar+=v});
-  if(vols.some(v=>v))h+=`<h2>Weight lifted each week</h2><p class="mut">${big(vols[7])} ${U()} so far this week. At this point last week you had lifted ${big(sofar)} ${U()}.</p>${bars(vols,starts.map(t=>{return new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'numeric'})}))}`;
+  h+='<h2>Latest records</h2><p class="mut">Your best set of each lift.</p>'+records().slice(0,6).map(p=>`<div class="plain"><span class="nm">${eq(p.ex)}${esc(p.ex)}</span><span class="mut">${setLong(p.s)}, ${day(p.d)}</span></div>`).join('');
+  h+='<h2>Weight lifted each week</h2>';
+  const loaded=S.workouts.find(w=>volOf(w)>0);
+  if(!loaded)return h+'<p class="mut">The graph starts once you log a set with weight.</p>';
+  // After a long break, show the weeks up to the last workout instead of an empty graph.
+  const ws=weekStart(Date.now()),lastW=weekStart(loaded.date),old=lastW<addDays(ws,-49),end=old?lastW:ws;
+  const starts=Array.from({length:8},(_,i)=>addDays(end,(i-7)*7)),vols=starts.map(()=>0),cut=addDays(Date.now(),-7);let sofar=0;
+  S.workouts.forEach(w=>{const i=starts.indexOf(weekStart(w.date)),v=volOf(w);if(i>=0)vols[i]+=v;if(!old&&i===6&&w.date<=cut)sofar+=v});
+  h+=`<p class="mut">${old?`Nothing in the last 8 weeks. This shows the weeks up to ${day(loaded.date)}.`:`${big(vols[7])} ${U()} so far this week.${sofar?` At this point last week you had lifted ${big(sofar)} ${U()}.`:''}`}</p>${bars(vols,starts.map(t=>new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'numeric'})),old)}`;
   return h;
 }
 
