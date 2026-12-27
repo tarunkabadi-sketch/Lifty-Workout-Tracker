@@ -59,7 +59,7 @@ label.f>span{display:block;margin-bottom:6px}
 .seg button{flex:1;min-height:52px;border:0;border-radius:10px;background:var(--mat);font-size:18px;font-weight:700}
 .seg button[aria-pressed=true]{background:var(--chalk);color:var(--rubber)}
 .li{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:54px;padding:10px 0;border:0;border-top:1px solid var(--line);background:none;font-size:17px;text-align:left}
-.li>span:last-child{text-align:right}
+.li>span:last-child:not(.nm){text-align:right}
 .plain{display:flex;justify-content:space-between;gap:12px;padding:7px 0;font-size:17px}
 .plain>:last-child{text-align:right;flex:none}
 .note{background:var(--mat);border-radius:10px;padding:14px 16px;margin:0 0 20px}
@@ -79,6 +79,10 @@ label.f>span{display:block;margin-bottom:6px}
 .week .to i{border:2px dashed var(--steel);background:none}
 .week .to{color:var(--steel)}
 .full .week{--h:96px;margin-top:0}
+.art{display:block;width:100%;height:124px}
+.kind{width:auto;min-height:44px;padding:6px 34px 6px 14px;margin-top:4px;font-size:16px;background-color:transparent;color:var(--steel);background-position:right 12px center}
+.eq{color:var(--steel);width:22px;height:22px}
+.nm{display:flex;align-items:center;gap:10px;min-width:0}
 .steps{display:flex;flex-direction:column;gap:10px}
 .step{display:flex;align-items:center;gap:8px}
 .step>button{width:72px;height:76px;flex:none;border:0;border-radius:10px;background:var(--mat);font-size:32px;line-height:1}
@@ -96,7 +100,7 @@ label.f>span{display:block;margin-bottom:6px}
 .rest button{width:auto;min-height:64px}
 .foot{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;color:var(--steel)}
 .foot button{color:var(--chalk);flex:none}
-@media(max-height:740px){.full #app{padding-top:calc(env(safe-area-inset-top,0px) + 12px);gap:8px}.full h1{font-size:27px}.full .bar{height:84px}.full .bar i{height:80px}.full .bar .p5{height:56px}.full .bar .p2{height:44px}.full .bar .p1{height:36px}.full .bar .end{height:10px}.full .bar .stop{height:22px}.full .bar .shaft{height:6px}.full .step>button{height:58px}.full .step input{font-size:48px}.full .week{--h:68px}.logo{height:30px}}
+@media(max-height:740px){.full #app{padding-top:calc(env(safe-area-inset-top,0px) + 12px);gap:8px}.full h1{font-size:27px}.full .bar,.full .art{height:84px}.full .bar i{height:80px}.full .bar .p5{height:56px}.full .bar .p2{height:44px}.full .bar .p1{height:36px}.full .bar .end{height:10px}.full .bar .stop{height:22px}.full .bar .shaft{height:6px}.full .step>button{height:58px}.full .step input{font-size:48px}.full .week{--h:68px}.logo{height:30px}}
 @media(max-width:350px){.full .step input.long{font-size:34px}h1{font-size:29px}.step>button{width:58px}.step input{font-size:46px}.rest>div{font-size:32px}}
 .exr{padding:14px 0;border-top:1px solid var(--line)}
 .exr .go{flex:1;border:0;background:none;padding:0;text-align:left;min-height:48px}
@@ -160,7 +164,16 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <script>
 const KEY='lift.v1',KG=2.20462;
 const SEED=['Bench Press','Incline Dumbbell Press','Overhead Press','Lateral Raise','Triceps Pushdown','Squat','Romanian Deadlift','Leg Press','Leg Curl','Leg Extension','Calf Raise','Deadlift','Barbell Row','Pull-up','Lat Pulldown','Seated Cable Row','Face Pull','Barbell Curl','Dumbbell Curl','Hammer Curl','Dips','Push-up'];
-const BARBELL=['Bench Press','Overhead Press','Squat','Romanian Deadlift','Deadlift','Barbell Row','Barbell Curl'];
+const KINDS={bar:'Barbell',dumbbell:'Dumbbells',kettlebell:'Kettlebell',machine:'Machine',cable:'Cable',body:'Body weight',other:'Other equipment'};
+// Used for exercises whose equipment hasn't been picked by hand. The first match wins.
+const GUESS=[
+  ['kettlebell',/kettlebell|\bkb\b/i],
+  ['cable',/cable|pushdown|pulldown|face pull/i],
+  ['machine',/machine|smith|leg press|leg curl|leg extension|calf raise|hack squat|pec deck/i],
+  ['dumbbell',/dumbbell|\bdb\b|lateral raise|hammer curl|goblet|arnold/i],
+  ['body',/push-?\s?up|pull-?\s?up|chin-?\s?up|sit-?\s?up|\bdips?\b|plank|crunch|burpee/i],
+  ['bar',/barbell|\bbb\b|deadlift|^bench press$|^overhead press$|^squat$/i]
+];
 const PLANS=[
   {name:'Upper and lower body',text:'Two workouts that alternate',t:[['Upper',['Bench Press','Barbell Row','Overhead Press','Lat Pulldown']],['Lower',['Squat','Romanian Deadlift','Leg Press','Calf Raise']]]},
   {name:'Push, pull, legs',text:'Three workouts in rotation',t:[['Push',['Bench Press','Overhead Press','Lateral Raise','Triceps Pushdown']],['Pull',['Barbell Row','Lat Pulldown','Face Pull','Barbell Curl']],['Legs',['Squat','Romanian Deadlift','Leg Curl','Calf Raise']]]},
@@ -204,7 +217,7 @@ function normalize(raw){
     templates:keep(raw.templates,t=>obj(t)&&text(t.name)?{id:num(t.id,0)||id(),name:t.name,exercises:arr(t.exercises).filter(x=>text(x))}:null),
     custom:arr(raw.custom).filter(x=>text(x)),kinds:{},active:null
   };
-  Object.entries(obj(raw.kinds)||{}).forEach(([k,v])=>out.kinds[k]=!!v);
+  Object.entries(obj(raw.kinds)||{}).forEach(([k,v])=>{if(v===true)out.kinds[k]='bar';else if(v===false){if((GUESS.find(g=>g[1].test(k))||[])[0]==='bar')out.kinds[k]='other'}else if(Object.hasOwn(KINDS,v))out.kinds[k]=v});
   const a=obj(raw.active);
   if(a){
     out.active={start:num(a.start,Date.now()),name:text(a.name,'Workout'),entries:entries(a.entries,true),i:Math.max(0,num(a.i,0)|0),j:null,rest:num(a.rest,0)};
@@ -245,6 +258,9 @@ function warn(){
 let tab='home',progEx=null,toastT,undoFn=null,ED=null,hq='',cal=null,shown=30,listView=false,summary=null,plan=0;
 const IC={x:'<path d="M6 6l12 12M18 6 6 18"/>',l:'<path d="M14.5 6 8.5 12l6 6"/>',r:'<path d="M9.5 6l6 6-6 6"/>',d:'<path d="M6 9.5l6 6 6-6"/>',set:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'};
 const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
+// Small equipment icon for exercise lists.
+const EQ={bar:'<path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/>',dumbbell:'<rect x="3" y="7.5" width="5.5" height="9" rx="1.2"/><rect x="15.5" y="7.5" width="5.5" height="9" rx="1.2"/><path d="M8.5 12h7"/>',kettlebell:'<path d="M8 10.5 9.3 5a1 1 0 0 1 1-.8h3.4a1 1 0 0 1 1 .8L16 10.5"/><path d="M8 10.5a6 6 0 0 0 .8 9.5h6.4a6 6 0 0 0 .8-9.5z"/>',machine:'<path d="M5 3.5v17M19 3.5v17M5 7.5h14M5 11.5h14M5 15.5h14M5 19.5h14"/>',cable:'<path d="M5 20.5v-17h11v8.5M16 12l-4 6h8z"/>',body:'<circle cx="12" cy="5" r="2.2"/><path d="M12 9.5v5.5M6.5 10.5h11M12 15l-3 5.5M12 15l3 5.5"/>',other:''};
+const eq=ex=>`<svg class="ic eq" viewBox="0 0 24 24" aria-hidden="true">${EQ[kindOf(ex)]}</svg>`;
 const fmt=n=>+(+n).toFixed(1),fmt2=n=>+(+n).toFixed(2);
 const e1rm=(w,r)=>r<=1?w:w*(1+r/30);
 const clock=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
@@ -262,7 +278,8 @@ const setLong=s=>+s.w>0?`${wf(s.w)} ${U()} × ${s.r}`:plural(+s.r,'rep');
 const cur=()=>ED||S.active;
 const allEx=()=>[...new Set([...SEED,...S.custom,...S.workouts.flatMap(w=>w.entries.map(e=>e.ex))])].sort();
 const lastSets=ex=>{for(const w of S.workouts){const e=w.entries.find(e=>e.ex===ex);if(e)return e.sets}return null};
-const isBar=ex=>ex in S.kinds?S.kinds[ex]:BARBELL.includes(ex);
+const kindOf=ex=>Object.hasOwn(S.kinds,ex)?S.kinds[ex]:(GUESS.find(g=>g[1].test(ex))||['other'])[0];
+const isBar=ex=>kindOf(ex)==='bar';
 const barD=()=>BARS[U()][S.settings.bar];
 const count=a=>a.entries.reduce((n,e)=>{n.all+=e.sets.length;n.done+=e.sets.filter(s=>s.done).length;return n},{all:0,done:0});
 const newId=()=>{let n=Date.now();while(S.workouts.some(w=>w.id===n)||S.templates.some(t=>t.id===n))n++;return n};
@@ -460,7 +477,7 @@ function filterPicker(qs){
   const list=[...new Set([...recent,...all])].filter(x=>!used.has(x)&&x.toLowerCase().includes(qq));
   const make=qq&&!all.some(x=>x.toLowerCase()===qq);
   $('#pl').innerHTML=(make?`<button class="li" data-n="${esc(qs.trim())}" onclick="pick(this.dataset.n)"><b>Create “${esc(qs.trim())}”</b></button>`:'')+
-    list.map(x=>`<button class="li" data-n="${esc(x)}" onclick="pick(this.dataset.n)">${esc(x)}</button>`).join('')||'<p class="mut">Already in this workout.</p>';
+    list.map(x=>`<button class="li" data-n="${esc(x)}" onclick="pick(this.dataset.n)"><span class="nm">${eq(x)}${esc(x)}</span></button>`).join('')||'<p class="mut">Already in this workout.</p>';
 }
 
 /* ---------- backup ---------- */
@@ -626,7 +643,7 @@ function vHome(){
     return h+`<h2>${esc(a.name)} in progress</h2><p class="mut">${c.done} of ${plural(c.all,'set')} logged</p><button class="btn gap" onclick="go('workout')">Resume workout</button>`;
   }
   const t=nextTpl();
-  if(t)h+=`<h2>Next up: ${esc(t.name)}</h2>${t.exercises.map(x=>{const l=lastSets(x);return `<div class="plain"><span>${esc(x)}</span><span class="mut">${l?setLong(l[0]):'New'}</span></div>`}).join('')}<button class="btn gap" onclick="start(${t.id})">Start ${esc(t.name)}</button><button class="quiet" style="margin-top:8px" onclick="go('workout')">Choose another workout</button>`;
+  if(t)h+=`<h2>Next up: ${esc(t.name)}</h2>${t.exercises.map(x=>{const l=lastSets(x);return `<div class="plain"><span class="nm">${eq(x)}${esc(x)}</span><span class="mut">${l?setLong(l[0]):'New'}</span></div>`}).join('')}<button class="btn gap" onclick="start(${t.id})">Start ${esc(t.name)}</button><button class="quiet" style="margin-top:8px" onclick="go('workout')">Choose another workout</button>`;
   else h+=`<h2>Ready to train?</h2><p class="mut">Save a workout as a template and it shows up here next time.</p><button class="btn gap" onclick="start()">Start empty workout</button>${S.workouts.length?'<button class="quiet" style="margin-top:8px" onclick="repeatLast()">Repeat last workout</button>':''}`;
   return h;
 }
@@ -651,10 +668,40 @@ function split(kg){
   PLATES[U()].forEach(([p,c])=>{while(left>=p-.02){out.push([p,c]);left-=p}});
   return {out,total:left>.02?fmt2(w-left*2):0};
 }
+// Colour follows the plates: the heavier the weight, the further up the plate colours.
+const weightColour=kg=>kg>=25?'#e5483f':kg>=20?'#3f86e0':kg>=15?'#f2c230':kg>=10?'#3fa468':'#f1f0ea';
+function vArt(kind,ex,kg){
+  const c=weightColour(kg),st='#b4b9bc',ch='#f1f0ea',box=(x,y,w,h,f,r=3)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}"/>`;
+  const line=(d,f=ch,w=11)=>`<path d="${d}" fill="none" stroke="${f}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const size=(cx,cy,g,max)=>{const k=.62+.38*Math.min(1,kg/max);return `<g transform="translate(${cx} ${cy}) scale(${k.toFixed(3)})">${g}</g>`};
+  let g='';
+  if(kind==='dumbbell'){
+    const d=box(-34,-7,68,14,st,2)+box(-54,-44,24,88,c,5)+box(30,-44,24,88,c,5)+box(-72,-32,16,64,c,4)+box(56,-32,16,64,c,4);
+    g=size(90,60,d,40)+size(260,60,d,40);
+  }else if(kind==='kettlebell')g=size(175,62,line('M-25 -8 L-19 -44 Q-17 -52 -9 -52 H9 Q17 -52 19 -44 L25 -8',st,12)+`<path d="M-27 -20 A40 40 0 0 0 -24 50 H24 A40 40 0 0 0 27 -20 Q0 -32 -27 -20Z" fill="${c}"/>`,32);
+  else if(kind==='machine'||kind==='cable'){
+    const x=kind==='cable'?62:115,n=kg?Math.max(1,Math.min(8,Math.round(kg/Math.max(80,kg)*8))):0;
+    g=box(x-14,4,6,112,st,2)+box(x+128,4,6,112,st,2)+box(x-14,2,148,6,st,2);
+    for(let i=0;i<8;i++)g+=box(x,16+i*12.4,120,10,i<n?ch:'#4a4f54',2);
+    if(n)g+=`<circle cx="${x+60}" cy="${21+(n-1)*12.4}" r="8" fill="${c==='#f1f0ea'?'#3fa468':c}" stroke="#24272a" stroke-width="2.5"/>`;
+    if(kind==='cable')g+=line('M196 5 H270 V62',st,4)+`<circle cx="270" cy="10" r="9" fill="${st}"/>`+line('M270 62 L246 94 H294 Z',ch,8);
+  }else if(kind==='body'){
+    const plate=(x,y)=>kg?`<path d="M${x} ${y-24}V${y}" stroke="${st}" stroke-width="3"/>`+box(x-6,y-17,12,34,c,3):'';
+    if(/push|plank|burpee/i.test(ex))g=box(60,108,230,6,st,2)+`<circle cx="250" cy="42" r="13" fill="${ch}"/>`+line('M226 56 L160 80 L88 100')+line('M222 58 L226 100')+(kg?box(178,40,34,12,c,3):'');
+    else if(/sit-?\s?up|crunch/i.test(ex))g=box(60,108,230,6,st,2)+`<circle cx="142" cy="36" r="13" fill="${ch}"/>`+line('M150 58 L172 96 L212 66 L238 98')+line('M154 62 L190 66',ch,8)+(kg?box(168,46,10,30,c,3):'');
+    else if(/\bdips?\b/i.test(ex))g=box(118,62,40,7,st,2)+box(192,62,40,7,st,2)+box(124,66,6,50,st,2)+box(220,66,6,50,st,2)+`<circle cx="175" cy="17" r="13" fill="${ch}"/>`+line('M175 40 V74 L166 104')+line('M175 74 L186 104')+line('M175 40 L148 44 L146 60',ch,9)+line('M175 40 L202 44 L204 60',ch,9)+plate(175,96);
+    else g=box(85,6,180,7,st,2)+`<circle cx="175" cy="29" r="12" fill="${ch}"/>`+line('M175 50 V80 L166 110')+line('M175 80 L184 110')+line('M175 50 L145 38 L141 12',ch,9)+line('M175 50 L205 38 L209 12',ch,9)+plate(175,100);
+  }
+  return g?`<svg class="art" viewBox="0 0 350 120" aria-hidden="true">${g}</svg>`:'';
+}
 function vLoad(p){
   if(!p.s)return '';
   const kg=+p.s.w||0;
-  if(!isBar(p.e.ex))return `<div class="load">${kg?'':'No added weight'}</div>`;
+  const kind=kindOf(p.e.ex);
+  if(kind!=='bar'){
+    const w=`${wf(kg)} ${U()}`,txt={dumbbell:kg?`${w} in each hand`:'Set the weight of one dumbbell',kettlebell:kg?`${w} kettlebell`:'Set the kettlebell weight',body:kg?`Body weight plus ${w}`:'Body weight only'}[kind]||(kg?'':'No added weight');
+    return vArt(kind,p.e.ex,kg)+`<div class="load">${txt}</div>`;
+  }
   const x=split(kg),pl=x?x.out:[],i=c=>`<i class="${c[1]}"></i>`;
   const txt=!x?`Lighter than your ${barD()} ${U()} bar`:pl.length?`${x.total?'Closest':'Each side'}: ${pl.map(c=>c[0]).join(' + ')} ${U()}${x.total?` each side, ${x.total} ${U()} in total`:''}`:`Empty ${barD()} ${U()} bar`;
   return `<div class="bar" aria-hidden="true"><i class="end"></i>${pl.slice().reverse().map(i).join('')}<i class="stop"></i><i class="shaft"></i><i class="stop"></i>${pl.map(i).join('')}<i class="end"></i></div><div class="load">${txt}</div>`;
@@ -676,7 +723,7 @@ function vFocus(){
   const step=(k,lbl,v,u,less,more)=>`<div class="step"><button aria-label="${less}" onclick="bump('${k}',-1)">−</button><label><input id="in-${k}" class="${String(v).length>4?'long':''}" inputmode="${k==='w'?'decimal':'numeric'}" autocomplete="off" aria-label="${lbl}" placeholder="0" value="${v}" style="width:${Math.max(1.2,String(v).length*.66+.1)}em" onfocus="this.select()" oninput="this.className=this.value.length>4?'long':'';this.style.width=Math.max(1.2,this.value.length*.66+.1)+'em';typed('${k}',this.value)" onkeydown="if(event.key==='Enter')this.blur()"><span>${u}</span></label><button aria-label="${more}" onclick="bump('${k}',1)">+</button></div>`;
   return `<div class="row"><div class="row" style="gap:4px;margin-left:-14px"><button class="icb" aria-label="Back to Home, keep workout open" onclick="go('home')">${ic('d')}</button><div style="line-height:1.25"><b>${esc(a.name)}</b> <span class="mut" id="el"></span><div class="mut">${c.done} of ${plural(c.all,'set')}</div></div></div><button class="quiet auto" onclick="finish()">Finish</button></div>
   <div><h1>${esc(e.ex)}</h1><div class="mut" style="margin-top:6px;font-size:17px">${ctx}</div></div>
-  <div><div id="load">${vLoad(p)}</div><div style="text-align:center"><button class="lnk mut" onclick="setKind(${!isBar(e.ex)})">${isBar(e.ex)?'Not a barbell':'Show barbell plates'}</button></div></div>
+  <div><div id="load">${vLoad(p)}</div><div style="text-align:center"><select class="kind" aria-label="Equipment for ${esc(e.ex)}" onchange="setKind(this.value)">${Object.entries(KINDS).map(([k,n])=>`<option value="${k}"${k===kindOf(e.ex)?' selected':''}>${n}</option>`).join('')}</select></div></div>
   ${s?`<div class="steps">${step('w','Weight in '+U(),s.w===''?'':wf(s.w),U(),'Less weight','More weight')}${step('r','Reps',s.r,'reps','Fewer reps','More reps')}</div>`:''}
   <div class="sets">${e.sets.map((x,k)=>`<button class="${x.done?'done':''}${k===j?' on':''}" aria-label="Set ${k+1}${x.done?', logged, '+setLong(x):''}"${k===j?' aria-current="true"':''} onclick="pickSet(${k})">${x.done?setText(x)+' ✓':'Set '+(k+1)}</button>`).join('')}<button class="add" aria-label="Add a set" onclick="addSet(${a.i})">+</button></div>
   <div id="dock">${vDock()}</div>`;
@@ -685,7 +732,7 @@ function vList(){
   const a=S.active;
   return `<div style="flex:1"><div class="row"><h1>${esc(a.name)}</h1>${a.entries.length?'<button class="quiet auto" onclick="listView=false;render();window.scrollTo(0,0)">Done</button>':`<button class="icb" aria-label="Back to Home, keep workout open" onclick="go('home')">${ic('d')}</button>`}</div>
   <p class="mut">${a.entries.length?'Tap an exercise to go to it.':'Add your first exercise to get going.'}</p>
-  <div class="gap">${a.entries.map((e,i)=>`<div class="exr row"><button class="go" onclick="openEx(${i})"><b>${esc(e.ex)}</b><span class="mut">${e.sets.filter(s=>s.done).length} of ${plural(e.sets.length,'set')}</span></button><button class="sq" aria-label="Remove a set from ${esc(e.ex)}" onclick="rmSet(${i})"${e.sets.length<2?' disabled':''}>−</button><button class="sq" aria-label="Add a set to ${esc(e.ex)}" onclick="addSet(${i})">+</button><button class="icb" style="width:36px" aria-label="Remove ${esc(e.ex)}" onclick="rmEx(${i})">${ic('x')}</button></div>`).join('')}</div>
+  <div class="gap">${a.entries.map((e,i)=>`<div class="exr row"><button class="go" onclick="openEx(${i})"><b class="nm" style="display:flex">${eq(e.ex)}${esc(e.ex)}</b><span class="mut">${e.sets.filter(s=>s.done).length} of ${plural(e.sets.length,'set')}</span></button><button class="sq" aria-label="Remove a set from ${esc(e.ex)}" onclick="rmSet(${i})"${e.sets.length<2?' disabled':''}>−</button><button class="sq" aria-label="Add a set to ${esc(e.ex)}" onclick="addSet(${i})">+</button><button class="icb" style="width:36px" aria-label="Remove ${esc(e.ex)}" onclick="rmEx(${i})">${ic('x')}</button></div>`).join('')}</div>
   <div class="stack gap"><button class="${a.entries.length?'quiet':'btn'}" onclick="openPicker()">Add exercise</button>${a.entries.length?'<button class="quiet" onclick="saveTpl()">Save as template</button>':''}</div></div>
   <button class="lnk danger" onclick="discard()">Discard workout</button>`;
 }
@@ -693,7 +740,7 @@ function vSummary(){
   const w=S.workouts.find(w=>w.id===summary);if(!w){summary=null;return vWorkout()}
   const v=volOf(w),n=w.entries.reduce((n,e)=>n+e.sets.length,0),{now,T}=week();
   return `<div><h1>${esc(w.name)} saved</h1><div style="margin-top:10px;font-size:19px">${plural(n,'set')}${v?`, ${big(v)} ${U()} lifted in total`:''}.</div><div class="mut" style="margin-top:4px;font-size:17px">${plural(now.length,'workout')} this week. Your target is ${T}.</div></div>
-  <div>${w.entries.map(e=>`<div class="exr"><b style="font-size:18px">${esc(e.ex)}</b><div class="mut">${e.sets.map(setText).join(', ')}</div></div>`).join('')}</div>
+  <div>${w.entries.map(e=>`<div class="exr"><b class="nm" style="font-size:18px">${eq(e.ex)}${esc(e.ex)}</b><div class="mut">${e.sets.map(setText).join(', ')}</div></div>`).join('')}</div>
   <div class="stack"><button class="btn" onclick="go('home')">Done</button>${w.tid?'':`<button class="quiet" onclick="saveTpl(${w.id})">Save as template</button>`}</div>`;
 }
 function vEdit(){
@@ -778,7 +825,7 @@ function vProgress(){
   <label class="f"><span class="mut">Lift</span><select onchange="progEx=this.value;render()">${exs.slice().sort().map(x=>`<option${x===progEx?' selected':''}>${esc(x)}</option>`).join('')}</select></label>
   ${f.pts.length>1?`<div style="margin-top:20px">${f.loaded?`Estimated one-rep max, ${U()}`:'Most reps in a set'}</div>${chart(f.pts.map(p=>({t:p.t,v:f.loaded?toD(p.v):p.v})),progEx+(f.loaded?' estimated one-rep max':' most reps'))}`:'<p class="mut">Do this lift once more to see a trend.</p>'}`;
   const others=exs.filter(x=>x!==progEx).slice(0,5).map(lift).filter(o=>o.pts.length);
-  if(others.length)h+='<h2>Other lifts</h2>'+others.map(o=>{const d=o.loaded?ef(o.diff):Math.round(o.diff),v=o.pts[o.pts.length-1].v;return `<button class="li" data-n="${esc(o.ex)}" onclick="progEx=this.dataset.n;render();window.scrollTo(0,0)"><span>${esc(o.ex)}</span><span><b>${o.loaded?ef(v)+' '+U():plural(Math.round(v),'rep')}</b> <span class="mut">${o.pts.length<2?'':d>0?'up '+d:d<0?'down '+-d:'steady'}</span></span></button>`}).join('');
+  if(others.length)h+='<h2>Other lifts</h2>'+others.map(o=>{const d=o.loaded?ef(o.diff):Math.round(o.diff),v=o.pts[o.pts.length-1].v;return `<button class="li" data-n="${esc(o.ex)}" onclick="progEx=this.dataset.n;render();window.scrollTo(0,0)"><span class="nm">${eq(o.ex)}${esc(o.ex)}</span><span><b>${o.loaded?ef(v)+' '+U():plural(Math.round(v),'rep')}</b> <span class="mut">${o.pts.length<2?'':d>0?'up '+d:d<0?'down '+-d:'steady'}</span></span></button>`}).join('');
   const prs=recentPRs();
   if(prs.length)h+='<h2>Latest records</h2>'+prs.map(p=>`<div class="plain"><span>${esc(p.ex)}</span><span class="mut">${ef(p.v)} ${U()}, ${day(p.d)}</span></div>`).join('');
   const ws=weekStart(Date.now()),starts=Array.from({length:8},(_,i)=>addDays(ws,(i-7)*7)),vols=starts.map(()=>0);let sofar=0;
